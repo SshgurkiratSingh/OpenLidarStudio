@@ -19,15 +19,22 @@ AppWindow::~AppWindow() {
     led_publisher_.stop();
     lidar_controller_.disconnect();
     
-    ImPlot::DestroyContext();
-    ImGui_ImplOpenGL3_Shutdown();
-    ImGui_ImplGlfw_Shutdown();
-    ImGui::DestroyContext();
+    if (imgui_initialized_) {
+        ImPlot::DestroyContext();
+        ImGui_ImplOpenGL3_Shutdown();
+        ImGui_ImplGlfw_Shutdown();
+        ImGui::DestroyContext();
+        imgui_initialized_ = false;
+    }
     
     if (window_) {
         glfwDestroyWindow(window_);
+        window_ = nullptr;
     }
-    glfwTerminate();
+    if (glfw_initialized_) {
+        glfwTerminate();
+        glfw_initialized_ = false;
+    }
 }
 
 bool AppWindow::initialize() {
@@ -35,6 +42,7 @@ bool AppWindow::initialize() {
         std::cerr << "Failed to initialize GLFW" << std::endl;
         return false;
     }
+    glfw_initialized_ = true;
 
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
@@ -75,6 +83,7 @@ bool AppWindow::initialize() {
 
     ImGui_ImplGlfw_InitForOpenGL(window_, true);
     ImGui_ImplOpenGL3_Init("#version 330");
+    imgui_initialized_ = true;
 
     if (!gl_renderer_.initialize()) {
         std::cerr << "Failed to initialize GLRenderer" << std::endl;

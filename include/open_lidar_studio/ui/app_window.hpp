@@ -39,6 +39,8 @@ private:
     void processScanData();
 
     GLFWwindow* window_{nullptr};
+    bool imgui_initialized_{false};
+    bool glfw_initialized_{false};
     int width_;
     int height_;
     const char* title_;

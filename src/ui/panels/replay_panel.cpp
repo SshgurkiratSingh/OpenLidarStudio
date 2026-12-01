@@ -35,15 +35,27 @@ void ReplayPanel::resizeFramebuffer(int w, int h) {
 
 bool ReplayPanel::loadFile(const std::string& base) {
     std::ifstream meta(base + ".ols_meta", std::ios::binary);
-    std::ifstream data(base + ".ols_data", std::ios::binary);
+    std::ifstream data(base + ".ols_data", std::ios::binary | std::ios::ate);
     if (!meta.is_open() || !data.is_open()) return false;
 
+    const std::streamoff data_size = data.tellg();
+    if (data_size < 0) return false;
+    data.seekg(0, std::ios::beg);
+
     frames_.clear();
-    core::TelemetryHeader header;
+    core::TelemetryHeader header{};
     while (meta.read(reinterpret_cast<char*>(&header), sizeof(header))) {
+        const std::streamoff pos = data.tellg();
+        if (pos < 0) break;
+        const uint64_t bytes_needed = static_cast<uint64_t>(header.point_count) * sizeof(core::SerializedPoint);
+        const uint64_t bytes_avail = static_cast<uint64_t>(data_size - pos);
+        if (bytes_needed > bytes_avail) break;
+
         std::vector<core::SerializedPoint> pts(header.point_count);
-        if (!data.read(reinterpret_cast<char*>(pts.data()), header.point_count * sizeof(core::SerializedPoint)))
+        if (bytes_needed > 0 &&
+            !data.read(reinterpret_cast<char*>(pts.data()), static_cast<std::streamsize>(bytes_needed))) {
             break;
+        }
         frames_.push_back({header, std::move(pts)});
     }
     current_frame_ = 0;

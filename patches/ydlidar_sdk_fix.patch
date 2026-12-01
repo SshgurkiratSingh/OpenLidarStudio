@@ -1,0 +1,44 @@
+diff --git a/include/help_info.h b/include/help_info.h
+index 719d64a..680e04f 100644
+--- a/include/help_info.h
++++ b/include/help_info.h
+@@ -34,6 +34,8 @@
+ #pragma once
+ 
+ #include <ydlidar_protocol.h>
++#include <cstdio>
++#include <cstring>
+ #include <map>
+ 
+ namespace ydlidar {
+@@ -709,10 +711,13 @@ inline bool ParseLaserDebugInfo(const LaserDebug &info, device_info &value) {
+       value.hardware_version = hardwareVer;
+       value.model = lidarmodel;
+       uint32_t year = Year + 2015;
+-      sprintf(reinterpret_cast<char *>(value.serialnum), "%04d", year);
+-      sprintf(reinterpret_cast<char *>(value.serialnum + 4), "%02d", Moth);
+-      sprintf(reinterpret_cast<char *>(value.serialnum + 6), "%02d", Date);
+-      sprintf(reinterpret_cast<char *>(value.serialnum + 8), "%08d", Number);
++      char sn_buf[32] = {0};
++      std::snprintf(sn_buf, sizeof(sn_buf), "%04u%02u%02u%08u",
++                    static_cast<unsigned>(year % 10000u),
++                    static_cast<unsigned>(Moth % 100u),
++                    static_cast<unsigned>(Date % 100u),
++                    static_cast<unsigned>(Number % 100000000u));
++      std::memcpy(value.serialnum, sn_buf, sizeof(value.serialnum));
+ 
+       for (int i = 0; i < 16; i++) {
+         value.serialnum[i] -= 48;
+diff --git a/src/CYdLidar.cpp b/src/CYdLidar.cpp
+index 73b3503..69d5321 100644
+--- a/src/CYdLidar.cpp
++++ b/src/CYdLidar.cpp
+@@ -349,7 +349,7 @@ void CYdLidar::handleDeviceInfoPackage(int count) {
+     return;
+   }
+ 
+-  LaserDebug debug;
++  LaserDebug debug{};
+   debug.MaxDebugIndex = 0;
+ 
+   for (int i = 0; i < count; i++) {
