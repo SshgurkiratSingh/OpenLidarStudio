@@ -6,9 +6,59 @@
 #include <backends/imgui_impl_opengl3.h>
 #include <implot.h>
 #include <chrono>
+#include <filesystem>
 #include <iostream>
+#ifdef _WIN32
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace ols::ui {
+
+namespace {
+
+void ensureAssetsWorkingDirectory() {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    if (fs::exists("assets/shaders/pointcloud.vert", ec)) {
+        return;
+    }
+
+    fs::path exe_path;
+#ifdef _WIN32
+    char buf[MAX_PATH] = {0};
+    DWORD len = GetModuleFileNameA(nullptr, buf, MAX_PATH);
+    if (len > 0 && len < MAX_PATH) {
+        exe_path = fs::path(buf);
+    }
+#elif defined(__APPLE__)
+    char buf[4096] = {0};
+    uint32_t size = sizeof(buf);
+    if (_NSGetExecutablePath(buf, &size) == 0) {
+        exe_path = fs::canonical(buf, ec);
+    }
+#else
+    char buf[4096] = {0};
+    ssize_t len = ::readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+    if (len > 0) {
+        buf[len] = '\0';
+        exe_path = fs::path(buf);
+    }
+#endif
+
+    if (exe_path.empty()) return;
+    fs::path exe_dir = exe_path.parent_path();
+    if (fs::exists(exe_dir / "assets/shaders/pointcloud.vert", ec)) {
+        fs::current_path(exe_dir, ec);
+    } else if (fs::exists(exe_dir.parent_path() / "assets/shaders/pointcloud.vert", ec)) {
+        fs::current_path(exe_dir.parent_path(), ec);
+    }
+}
+
+} // namespace
 
 AppWindow::AppWindow(int width, int height, const char* title)
     : width_(width), height_(height), title_(title) {
@@ -38,6 +88,8 @@ AppWindow::~AppWindow() {
 }
 
 bool AppWindow::initialize() {
+    ensureAssetsWorkingDirectory();
+
     if (!glfwInit()) {
         std::cerr << "Failed to initialize GLFW" << std::endl;
         return false;

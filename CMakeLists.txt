@@ -126,3 +126,10 @@ target_link_libraries(OpenLidarStudio PRIVATE
 if(WIN32)
     target_link_libraries(OpenLidarStudio PRIVATE setupapi ws2_32)
 endif()
+
+add_custom_command(TARGET OpenLidarStudio POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+        "$<TARGET_FILE_DIR:OpenLidarStudio>/assets"
+    COMMENT "Copying runtime assets next to OpenLidarStudio executable"
+)
