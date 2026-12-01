@@ -21,6 +21,17 @@ public:
 
     void render(UIState& state, rendering::GLRenderer& renderer);
 
+    bool isPlaying() const { return playing_ && file_loaded_ && !frames_.empty(); }
+    bool hasLoadedFrame() const { return file_loaded_ && !frames_.empty(); }
+    int getCurrentFrameIndex() const { return current_frame_; }
+    const ReplayFrame* getCurrentFrame() const {
+        if (!file_loaded_ || frames_.empty() || current_frame_ < 0 ||
+            current_frame_ >= static_cast<int>(frames_.size())) {
+            return nullptr;
+        }
+        return &frames_[static_cast<size_t>(current_frame_)];
+    }
+
 private:
     bool loadFile(const std::string& base);
     void seekToFrame(int idx);

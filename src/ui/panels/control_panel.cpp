@@ -229,6 +229,81 @@ void ControlPanel::render(UIState& state, hardware::LidarController& controller,
             ImGui::Text("Status: %s", state.udp_status_message.c_str());
         }
     }
+
+    // Fleet Portal Bridge
+    if (ImGui::CollapsingHeader("Fleet Portal Bridge")) {
+        auto& fb = state.fleet_bridge;
+        ImGui::Checkbox("Enable Fleet Bridge", &fb.enabled);
+
+#ifdef _WIN32
+        const char* mode_items[] = { "Custom Serial (COM)", "UDP (Binary)", "UDP (JSON)", "TCP (NDJSON)" };
+        const FleetTransportMode mode_values[] = {
+            FleetTransportMode::SerialPath,
+            FleetTransportMode::UDP_Binary,
+            FleetTransportMode::UDP_JSON,
+            FleetTransportMode::TCP_NDJSON
+        };
+        int mode_idx = 1;
+        for (int i = 0; i < 4; ++i) {
+            if (fb.transport_mode == mode_values[i]) {
+                mode_idx = i;
+                break;
+            }
+        }
+        if (ImGui::Combo("Transport", &mode_idx, mode_items, 4)) {
+            fb.transport_mode = mode_values[mode_idx];
+        }
+#else
+        const char* mode_items[] = { "Virtual Serial (PTY)", "Custom Serial Path", "UDP (Binary)", "UDP (JSON)", "TCP (NDJSON)" };
+        int mode_idx = static_cast<int>(fb.transport_mode);
+        if (mode_idx < 0 || mode_idx > 4) mode_idx = 0;
+        if (ImGui::Combo("Transport", &mode_idx, mode_items, 5)) {
+            fb.transport_mode = static_cast<FleetTransportMode>(mode_idx);
+        }
+#endif
+
+        if (fb.transport_mode == FleetTransportMode::PTY) {
+            char pty_buf[256];
+            std::snprintf(pty_buf, sizeof(pty_buf), "%s", fb.pty_link_path.c_str());
+            if (ImGui::InputText("PTY Link Path", pty_buf, sizeof(pty_buf))) {
+                fb.pty_link_path = pty_buf;
+            }
+            if (!fb.active_pty_path.empty()) {
+                ImGui::Text("Active PTY: %s", fb.active_pty_path.c_str());
+            }
+        } else if (fb.transport_mode == FleetTransportMode::SerialPath) {
+            char ser_buf[256];
+            std::snprintf(ser_buf, sizeof(ser_buf), "%s", fb.custom_serial_path.c_str());
+            if (ImGui::InputText("Serial / PTY Path", ser_buf, sizeof(ser_buf))) {
+                fb.custom_serial_path = ser_buf;
+            }
+        } else {
+            char host_buf[128];
+            std::snprintf(host_buf, sizeof(host_buf), "%s", fb.udp_host.c_str());
+            if (ImGui::InputText("Target Host", host_buf, sizeof(host_buf))) {
+                fb.udp_host = host_buf;
+            }
+            ImGui::InputInt("Target Port", &fb.udp_port);
+            if (fb.udp_port < 1) fb.udp_port = 1;
+            if (fb.udp_port > 65535) fb.udp_port = 65535;
+        }
+
+        ImGui::Checkbox("Use Filtered Points (SignalFilter)", &fb.use_filtered_points);
+        ImGui::SliderInt("Rate Limit (Hz)", &fb.stream_hz, 1, 60);
+        ImGui::Checkbox("Include Pipeline Analytics (Tier 2)", &fb.include_analytics);
+        ImGui::Checkbox("Stream Replay Frames", &fb.stream_replay);
+        ImGui::Checkbox("Remote Control Listener (UDP)", &fb.enable_control_listener);
+        if (fb.enable_control_listener) {
+            ImGui::InputInt("Control Port", &fb.control_port);
+            if (fb.control_port < 1) fb.control_port = 1;
+            if (fb.control_port > 65535) fb.control_port = 65535;
+        }
+
+        ImGui::Separator();
+        ImGui::Text("Status: %s", fb.status_message.c_str());
+        ImGui::Text("Stream Rate: %.1f Hz (%llu frames)", fb.actual_hz,
+                    static_cast<unsigned long long>(fb.frames_sent));
+    }
     
     // Auto-Ranger & Display
     if (ImGui::CollapsingHeader("Auto-Ranger & Display")) {

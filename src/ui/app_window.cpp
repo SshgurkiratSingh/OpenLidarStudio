@@ -15,6 +15,7 @@ AppWindow::AppWindow(int width, int height, const char* title)
 }
 
 AppWindow::~AppWindow() {
+    scan_publisher_.stop();
     led_publisher_.stop();
     lidar_controller_.disconnect();
     
@@ -97,8 +98,10 @@ bool AppWindow::initialize() {
         new_scan_available_ = true;
     });
     
-    // Start LED Publisher background threads
+    // Start LED Publisher and Fleet Scan Publisher background threads
     led_publisher_.start();
+    scan_publisher_.configure(state_.fleet_bridge);
+    scan_publisher_.start();
 
     // Initialize Plugin System
     plugin_context_.state = &state_;
@@ -162,6 +165,40 @@ void AppWindow::setupDockspace() {
 }
 
 void AppWindow::processScanData() {
+    // Apply any remote control commands received via Fleet Portal bridge
+    for (const auto& cmd : scan_publisher_.pollCommands()) {
+        switch (cmd.type) {
+        case hardware::RemoteCommand::Type::StartScan:
+            if (state_.is_connected) {
+                lidar_controller_.startScan();
+                state_.is_scanning = lidar_controller_.isScanning();
+            }
+            break;
+        case hardware::RemoteCommand::Type::StopScan:
+            lidar_controller_.stopScan();
+            state_.is_scanning = lidar_controller_.isScanning();
+            break;
+        case hardware::RemoteCommand::Type::SetRadiusBounds:
+            state_.min_radius = cmd.param1;
+            state_.max_radius = cmd.param2;
+            signal_filter_.setRadiusBounds(state_.min_radius, state_.max_radius);
+            break;
+        case hardware::RemoteCommand::Type::SetAngularCull:
+            state_.min_angle_deg = cmd.param1;
+            state_.max_angle_deg = cmd.param2;
+            signal_filter_.setAngularCullRegion(state_.min_angle_deg, state_.max_angle_deg);
+            break;
+        case hardware::RemoteCommand::Type::SetRpm:
+            state_.target_rpm = cmd.param1;
+            if (state_.is_connected) {
+                lidar_controller_.setMotorFrequency(state_.target_rpm / 60.0f);
+            }
+            break;
+        }
+    }
+
+    scan_publisher_.configure(state_.fleet_bridge);
+
     std::vector<LaserPoint> current_points;
     {
         std::lock_guard<std::mutex> lock(scan_mutex_);
@@ -244,6 +281,20 @@ void AppWindow::processScanData() {
         state_.r_smooth = auto_ranger_.getSmoothRange();
         state_.alpha_adaptive = auto_ranger_.getAlphaAdaptive();
         state_.r_final = auto_ranger_.getFinalRange();
+
+        // Publish live scan + pipeline analytics to Fleet Portal bridge
+        if (state_.fleet_bridge.enabled) {
+            hardware::ScanSnapshot snapshot;
+            snapshot.points = state_.fleet_bridge.use_filtered_points ? filtered_points : current_points;
+            snapshot.current_rpm = state_.current_rpm;
+            snapshot.r_final = state_.r_final;
+            snapshot.point_count = snapshot.points.size();
+            snapshot.tracked_objects = state_.tracked_objects;
+            snapshot.zones = state_.zones;
+            snapshot.filtered = state_.fleet_bridge.use_filtered_points;
+            snapshot.is_replay = false;
+            scan_publisher_.pushSnapshot(snapshot);
+        }
         
         gl_renderer_.setMaxRange(state_.r_final);
         gl_renderer_.setColorMode(state_.color_mode);
@@ -296,7 +347,35 @@ void AppWindow::processScanData() {
             
             async_logger_.enqueueFrame(frame);
         }
+    } else if (state_.fleet_bridge.enabled && state_.fleet_bridge.stream_replay &&
+               !state_.is_scanning && replay_panel_.hasLoadedFrame()) {
+        const int frame_idx = replay_panel_.getCurrentFrameIndex();
+        if (replay_panel_.isPlaying() || frame_idx != last_replay_frame_) {
+            if (const auto* rf = replay_panel_.getCurrentFrame()) {
+                hardware::ScanSnapshot snapshot;
+                snapshot.points.reserve(rf->points.size());
+                for (const auto& sp : rf->points) {
+                    LaserPoint lp{};
+                    lp.angle = sp.angle;
+                    lp.range = sp.range;
+                    lp.intensity = sp.intensity;
+                    snapshot.points.push_back(lp);
+                }
+                snapshot.current_rpm = rf->header.motor_rpm;
+                snapshot.r_final = rf->header.r_smooth > 0.0f ? rf->header.r_smooth : rf->header.r_inst;
+                snapshot.point_count = snapshot.points.size();
+                snapshot.filtered = true;
+                snapshot.is_replay = true;
+                scan_publisher_.pushSnapshot(snapshot);
+                last_replay_frame_ = frame_idx;
+            }
+        }
     }
+
+    state_.fleet_bridge.status_message = scan_publisher_.getStatusMessage();
+    state_.fleet_bridge.active_pty_path = scan_publisher_.getActivePtyPath();
+    state_.fleet_bridge.actual_hz = scan_publisher_.getActualHz();
+    state_.fleet_bridge.frames_sent = scan_publisher_.getFramesSent();
 
     // Update time history
     float delta_time = ImGui::GetIO().DeltaTime;

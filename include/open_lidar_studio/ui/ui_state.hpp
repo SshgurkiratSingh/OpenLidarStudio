@@ -4,6 +4,7 @@
 #include <vector>
 #include <array>
 #include <optional>
+#include <cstdint>
 #include <open_lidar_studio/core/telemetry_types.hpp>
 
 namespace ols::ui {
@@ -44,6 +45,37 @@ struct VirtualWall {
     bool invert_leds{false};
     int idle_animation{1}; // 0 = None, 1 = Rainbow, 2 = Breathe
     bool bypass_lidar{false};
+};
+
+enum class FleetTransportMode {
+    PTY = 0,        // Virtual Serial / PTY symlinked to pty_link_path (Linux/macOS)
+    SerialPath = 1, // User-specified serial / PTY device path
+    UDP_Binary = 2, // Cross-platform compact chunked binary UDP
+    UDP_JSON = 3,   // Cross-platform chunked/NDJSON over UDP
+    TCP_NDJSON = 4  // Cross-platform TCP client streaming NDJSON
+};
+
+struct FleetBridgeConfig {
+    bool enabled{false};
+#ifdef _WIN32
+    FleetTransportMode transport_mode{FleetTransportMode::UDP_Binary};
+#else
+    FleetTransportMode transport_mode{FleetTransportMode::PTY};
+#endif
+    std::string pty_link_path{"/tmp/openlidar_serial"};
+    std::string custom_serial_path{""};
+    bool use_filtered_points{true};
+    int stream_hz{15};
+    std::string udp_host{"127.0.0.1"};
+    int udp_port{5005};
+    bool include_analytics{true};
+    bool stream_replay{false};
+    bool enable_control_listener{false};
+    int control_port{5006};
+    std::string active_pty_path{""};
+    std::string status_message{"Disabled"};
+    float actual_hz{0.0f};
+    uint64_t frames_sent{0};
 };
 
 struct UIState {
@@ -128,6 +160,9 @@ struct UIState {
     VirtualWall led_wall;
     std::string discovered_node_ip{""};
     std::string udp_status_message{"Not connected"};
+
+    // ── Fleet Portal Bridge ───────────────────────────────────────────
+    FleetBridgeConfig fleet_bridge;
 };
 
 } // namespace ols::ui

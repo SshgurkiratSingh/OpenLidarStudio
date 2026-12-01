@@ -14,6 +14,7 @@
 #include <open_lidar_studio/pipeline/object_tracker.hpp>
 #include <open_lidar_studio/pipeline/wall_mapper.hpp>
 #include <open_lidar_studio/hardware/led_publisher.hpp>
+#include <open_lidar_studio/hardware/scan_publisher.hpp>
 #include <open_lidar_studio/rendering/gl_renderer.hpp>
 #include <open_lidar_studio/core/audio_manager.hpp>
 #include <open_lidar_studio/plugin/plugin_manager.hpp>
@@ -56,6 +57,7 @@ private:
     pipeline::ObjectTracker object_tracker_;
     pipeline::WallMapper wall_mapper_;
     hardware::LedPublisher led_publisher_;
+    hardware::ScanPublisher scan_publisher_;
     rendering::GLRenderer gl_renderer_;
     core::AudioManager audio_manager_;
     plugin::PluginManager plugin_manager_;
@@ -66,6 +68,7 @@ private:
     std::vector<LaserPoint> latest_scan_;
     float latest_rpm_{0.0f};
     bool new_scan_available_{false};
+    int last_replay_frame_{-1};
     
     std::deque<std::vector<core::SerializedPoint>> history_frames_;
 };
