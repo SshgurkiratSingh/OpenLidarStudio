@@ -20,6 +20,11 @@ void TelemetryPanel::render(UIState& state) {
     ImGui::Text("Range:"); ImGui::SameLine();
     ImGui::TextColored(ImVec4(0.9f, 0.6f, 0.2f, 1.f), "%.2fm", state.r_final);
 
+    if (state.is_scanning && state.time_since_last_scan > 1.5f) {
+        ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.2f, 1.0f),
+                           "Waiting for LiDAR scan (%.1fs)...", state.time_since_last_scan);
+    }
+
     ImGui::Separator();
 
     // Scrolling 30-second window

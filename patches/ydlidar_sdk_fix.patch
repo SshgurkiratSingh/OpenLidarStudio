@@ -42,3 +42,81 @@ index 73b3503..69d5321 100644
    debug.MaxDebugIndex = 0;
  
    for (int i = 0; i < count; i++) {
+diff --git a/src/impl/unix/unix_serial.cpp b/src/impl/unix/unix_serial.cpp
+index 0b8fe75..51ccfcf 100644
+--- a/src/impl/unix/unix_serial.cpp
++++ b/src/impl/unix/unix_serial.cpp
+@@ -19,7 +19,9 @@
+ #include <poll.h>
+ #include <sys/utsname.h>
+ 
++#if defined(__linux__)
+ #include <asm/ioctls.h>
++#endif
+ 
+ #if defined(__linux__) &&!defined(__ANDROID__)
+ # include <linux/serial.h>
+@@ -654,7 +656,7 @@ Serial::SerialImpl::~SerialImpl() {
+   pthread_mutex_destroy(&this->write_mutex);
+ }
+ 
+-bool Serial::SerialImpl::open() {
++bool Serial::SerialImpl::open() { printf("Entering open\n");
+   if (port_.empty()) {
+     return false;
+   }
+@@ -847,6 +849,11 @@ int Serial::SerialImpl::waitfordata(size_t data_count, uint32_t timeout,
+       return -1;
+     }
+ 
++    FD_ZERO(&input_set);
++    FD_SET(fd_, &input_set);
++    timeout_val.tv_sec = timeout_remaining_ms / 1000;
++    timeout_val.tv_usec = (timeout_remaining_ms % 1000) * 1000;
++
+     /* Do the select */
+     int n = ::select(max_fd, &input_set, NULL, NULL, &timeout_val);
+ 
+diff --git a/src/ydlidar_driver.cpp b/src/ydlidar_driver.cpp
+index 92a2f18..dcff3d7 100644
+--- a/src/ydlidar_driver.cpp
++++ b/src/ydlidar_driver.cpp
+@@ -474,7 +474,7 @@ int YDlidarDriver::cacheScanData() {
+     ans = waitScanData(local_buf, count);
+ 
+     if (!IS_OK(ans)) {
+-      if (IS_FAIL(ans) || timeout_count > DEFAULT_TIMEOUT_COUNT) {
++      if (IS_FAIL(ans) || timeout_count > 5) {
+         if (!isAutoReconnect) {
+           fprintf(stderr, "exit scanning thread!!\n");
+           fflush(stderr);
+@@ -487,6 +487,7 @@ int YDlidarDriver::cacheScanData() {
+ 
+           if (IS_OK(ans)) {
+             timeout_count = 0;
++            retryCount = 0;
+             local_scan[0].sync_flag = Node_NotSync;
+           } else {
+             isScanning = false;
+@@ -917,10 +918,10 @@ result_t YDlidarDriver::waitPackage(node_info *node, uint32_t timeout) {
+       }
+ 
+       if (package_Sample_Num * PackageSampleBytes != recvPos) {
+-        return RESULT_FAIL;
++        return RESULT_TIMEOUT;
+       }
+     } else {
+-      return RESULT_FAIL;
++      return RESULT_TIMEOUT;
+     }
+ 
+     CheckSumCal ^= SampleNumlAndCTCal;
+@@ -1118,7 +1119,7 @@ result_t YDlidarDriver::waitScanData(node_info *nodebuffer, size_t &count,
+   }
+ 
+   count = recvNodeCount;
+-  return RESULT_FAIL;
++  return RESULT_TIMEOUT;
+ }
+ 
+ 

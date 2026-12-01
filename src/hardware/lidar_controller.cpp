@@ -51,15 +51,16 @@ bool LidarController::isConnected() const {
 
 void LidarController::startScan() {
     if (connected_ && !scanning_) {
-        lidar_->turnOn();
-        scanning_ = true;
+        if (lidar_->turnOn()) {
+            scanning_ = true;
+        }
     }
 }
 
 void LidarController::stopScan() {
     if (scanning_) {
-        lidar_->turnOff();
         scanning_ = false;
+        lidar_->turnOff();
     }
 }
 

@@ -147,14 +147,13 @@ bool AppWindow::initialize() {
         std::lock_guard<std::mutex> lock(scan_mutex_);
         latest_scan_ = scan.points;
         
-        static uint64_t last_stamp = 0;
-        if (last_stamp != 0 && scan.stamp > last_stamp) {
-            float dt_sec = (scan.stamp - last_stamp) / 1e9f;
+        if (last_scan_stamp_ != 0 && scan.stamp > last_scan_stamp_) {
+            float dt_sec = (scan.stamp - last_scan_stamp_) / 1e9f;
             if (dt_sec > 0.02f && dt_sec < 2.0f) {
                 latest_rpm_ = 60.0f / dt_sec;
             }
         }
-        last_stamp = scan.stamp;
+        last_scan_stamp_ = scan.stamp;
         
         new_scan_available_ = true;
     });
@@ -361,36 +360,39 @@ void AppWindow::processScanData() {
         gl_renderer_.setColorMode(state_.color_mode);
         gl_renderer_.setHistoryDecay(state_.history_decay);
 
-        std::vector<core::SerializedPoint> serialized_points;
-        serialized_points.reserve(filtered_points.size());
+        serialized_points_.clear();
+        serialized_points_.reserve(filtered_points.size());
         for (const auto& pt : filtered_points) {
             float x, y;
             core::MathUtils::polarToCartesian(pt.range, pt.angle, x, y);
-            serialized_points.push_back({x, y, pt.range, pt.angle, pt.intensity});
+            serialized_points_.push_back({x, y, pt.range, pt.angle, pt.intensity});
         }
         
-        history_frames_.push_back(serialized_points);
+        history_frames_.push_back(serialized_points_);
         size_t max_history = state_.enable_history ? static_cast<size_t>(state_.history_length) : 1;
         while (history_frames_.size() > max_history) {
             history_frames_.pop_front();
         }
 
-        std::vector<rendering::RenderVertex> render_points;
+        size_t total_render_pts = 0;
+        for (const auto& hf : history_frames_) {
+            total_render_pts += hf.size();
+        }
+        render_points_.clear();
+        render_points_.reserve(total_render_pts);
         for (size_t i = 0; i < history_frames_.size(); ++i) {
-            // Newest frame is at back (i = size-1), oldest at front (i = 0)
-            // Wait, previous code had i=0 as age 0. If front is oldest, its age should be 1.0!
-            // Let's fix age mapping: Newest frame -> age 0.0. Oldest -> age 1.0.
             float age = 0.0f;
             if (history_frames_.size() > 1) {
                 age = 1.0f - (static_cast<float>(i) / static_cast<float>(history_frames_.size() - 1));
             }
             
             for (const auto& pt : history_frames_[i]) {
-                render_points.push_back({pt.x, pt.y, pt.intensity, pt.range, age});
+                render_points_.push_back({pt.x, pt.y, pt.intensity, pt.range, age});
             }
         }
         
-        gl_renderer_.updatePointCloud(render_points);
+        gl_renderer_.updatePointCloud(render_points_);
+        state_.time_since_last_scan = 0.0f;
 
         if (state_.is_logging) {
             pipeline::LogFrame frame;
@@ -403,8 +405,8 @@ void AppWindow::processScanData() {
             frame.header.r_smooth = state_.r_smooth;
             frame.header.delta_r = auto_ranger_.getDeltaR();
             frame.header.alpha_adaptive = state_.alpha_adaptive;
-            frame.header.point_count = static_cast<uint32_t>(serialized_points.size());
-            frame.points = serialized_points;
+            frame.header.point_count = static_cast<uint32_t>(serialized_points_.size());
+            frame.points = serialized_points_;
             
             async_logger_.enqueueFrame(frame);
         }
@@ -441,6 +443,18 @@ void AppWindow::processScanData() {
     // Update time history
     float delta_time = ImGui::GetIO().DeltaTime;
     state_.current_time += delta_time;
+    if (current_points.empty()) {
+        if (state_.is_scanning) {
+            state_.time_since_last_scan += delta_time;
+            if (state_.time_since_last_scan > 2.0f) {
+                state_.current_rpm = 0.0f;
+                state_.point_count = 0;
+            }
+        } else {
+            state_.time_since_last_scan = 0.0f;
+            last_scan_stamp_ = 0;
+        }
+    }
     if (state_.is_logging) {
         state_.log_duration += delta_time;
     }

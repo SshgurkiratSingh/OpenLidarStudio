@@ -154,23 +154,27 @@ void ViewportPanel::handleZoomPan(UIState& state, const ImVec2& size,
 
 // ─── Grid ────────────────────────────────────────────────────────────────────
 
-void ViewportPanel::drawGrid(ImDrawList* dl, const ImVec2& center, const ImVec2& size,
-                             float ppm, float range, float spacing_m) {
-    if (spacing_m <= 0.0f) return;
-    ImU32 col = IM_COL32(60, 60, 75, 90);
+void ViewportPanel::drawGrid(ImDrawList* dl, const ImVec2& center, const ImVec2& /*size*/,
+                             float ppm, float /*range*/, float spacing_m) {
+    if (spacing_m <= 0.0f || ppm <= 0.0f) return;
+    float step_px = spacing_m * ppm;
+    // Prevent excessive draw calls if zoomed out or spacing is tiny
+    while (step_px < 12.0f) {
+        step_px *= 2.0f;
+    }
 
-    // Vertical lines
-    float x_start = center.x - std::fmod(center.x - (size.x * 0.0f), spacing_m * ppm);
-    for (float x = center.x - range * ppm; x <= center.x + range * ppm; x += spacing_m * ppm) {
-        dl->AddLine(ImVec2(x, center.y - range * ppm),
-                    ImVec2(x, center.y + range * ppm), col, 0.5f);
+    ImU32 col = IM_COL32(60, 60, 75, 90);
+    const ImVec2 rect_min = ImGui::GetItemRectMin();
+    const ImVec2 rect_max = ImGui::GetItemRectMax();
+
+    const float start_x = center.x - std::floor((center.x - rect_min.x) / step_px) * step_px;
+    for (float x = start_x; x <= rect_max.x; x += step_px) {
+        dl->AddLine(ImVec2(x, rect_min.y), ImVec2(x, rect_max.y), col, 0.5f);
     }
-    // Horizontal lines
-    for (float y = center.y - range * ppm; y <= center.y + range * ppm; y += spacing_m * ppm) {
-        dl->AddLine(ImVec2(center.x - range * ppm, y),
-                    ImVec2(center.x + range * ppm, y), col, 0.5f);
+    const float start_y = center.y - std::floor((center.y - rect_min.y) / step_px) * step_px;
+    for (float y = start_y; y <= rect_max.y; y += step_px) {
+        dl->AddLine(ImVec2(rect_min.x, y), ImVec2(rect_max.x, y), col, 0.5f);
     }
-    (void)x_start;
 }
 
 // ─── Zone alerts ─────────────────────────────────────────────────────────────

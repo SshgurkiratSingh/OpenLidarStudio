@@ -75,12 +75,12 @@ void ControlPanel::render(UIState& state, hardware::LidarController& controller,
             if (!state.is_scanning) {
                 if (ImGui::Button("Start Scan")) {
                     controller.startScan();
-                    state.is_scanning = true;
+                    state.is_scanning = controller.isScanning();
                 }
             } else {
                 if (ImGui::Button("Stop Scan")) {
                     controller.stopScan();
-                    state.is_scanning = false;
+                    state.is_scanning = controller.isScanning();
                 }
             }
         }

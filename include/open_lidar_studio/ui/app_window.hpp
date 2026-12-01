@@ -69,10 +69,13 @@ private:
     std::mutex scan_mutex_;
     std::vector<LaserPoint> latest_scan_;
     float latest_rpm_{0.0f};
+    uint64_t last_scan_stamp_{0};
     bool new_scan_available_{false};
     int last_replay_frame_{-1};
     
     std::deque<std::vector<core::SerializedPoint>> history_frames_;
+    std::vector<core::SerializedPoint> serialized_points_;
+    std::vector<rendering::RenderVertex> render_points_;
 };
 
 } // namespace ols::ui

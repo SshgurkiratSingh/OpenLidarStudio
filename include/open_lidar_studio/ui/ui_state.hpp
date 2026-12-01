@@ -134,6 +134,7 @@ struct UIState {
     float alpha_adaptive{0.05f};
     float r_final{10.0f};
     size_t point_count{0};
+    float time_since_last_scan{0.0f};
 
     // ── History for plots ─────────────────────────────────────────────
     std::vector<float> r_inst_history;
